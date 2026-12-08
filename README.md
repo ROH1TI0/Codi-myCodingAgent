@@ -2,7 +2,7 @@
 
 A coding agent you can point at a real project. Codi proposes every edit as a diff you review, runs tests in an isolated container, keeps protected files private until you allow one specific read, and lets you undo a task's changes. A 40-task eval suite with hidden tests measures how well it actually works.
 
-**[Live demo](#)** (replays recorded runs in your browser; nothing executes) · [Eval results](#evaluation) · [Security model](#security-model) · [Architecture](#architecture)
+**[Live demo](https://codi-demo.vercel.app)** (replays recorded runs in your browser; nothing executes) · [Eval results](#evaluation) · [Security model](#security-model) · [Architecture](#architecture)
 
 ![Codi fixing a bug: it reads the code, proposes a diff, writes a regression test and runs the suite in the sandbox, with approval at each step](docs/images/codi-demo.gif)
 
