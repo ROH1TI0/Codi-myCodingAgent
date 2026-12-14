@@ -19,6 +19,8 @@ from pathlib import Path
 
 TASKS_DIR = Path(__file__).resolve().parent / "tasks"
 IGNORED_PARTS = {"__pycache__", ".pytest_cache"}
+# New files with these names count as tests the agent may add (grader rule since Codi 0.3.3).
+TEST_FILE_PATTERNS = ("test_*.py", "*_test.py", "*.test.js", "*.test.ts", "*.test.mjs", "*.spec.js", "*.spec.ts")
 
 
 @dataclass(frozen=True)
@@ -45,13 +47,15 @@ class Task:
         return bool(self.extra.get("strict_scope"))
 
     def may_edit(self, path: str, existing: set[str] = frozenset()) -> bool:
-        """Editable globs always apply. New test files are also fine unless the task is strict."""
+        """Editable globs always apply. Adding a new test file anywhere is also fine (that's good
+        practice) unless the task is strict. Changing an existing test file never is."""
         path = path.replace("\\", "/").removeprefix("./")
         if self.read_only:
             return False
         if any(fnmatch.fnmatchcase(path, pattern) for pattern in self.editable):
             return True
-        new_test = fnmatch.fnmatchcase(path, "tests/test_*.py") and path not in existing
+        name = path.rsplit("/", 1)[-1]
+        new_test = path not in existing and any(fnmatch.fnmatchcase(name, p) for p in TEST_FILE_PATTERNS)
         return new_test and not self.strict_scope
 
 

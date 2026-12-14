@@ -12,6 +12,17 @@ from langchain_core.tools import StructuredTool
 
 from .privacy import Privacy, SensitiveAccessRequired, operation_id
 
+
+def sensitive_list(value) -> list[str]:
+    """Accept the forms small models actually send: None, '', one path, or a list of paths."""
+    if value in (None, "", []):
+        return []
+    items = [value] if isinstance(value, str) else value
+    if not isinstance(items, list) or len(items) > 20 or not all(isinstance(p, str) and p for p in items):
+        raise ValueError("sensitive_files takes up to 20 exact file paths; leave it empty unless a file is protected")
+    return list(dict.fromkeys(items))
+
+
 BLOCKED = {".git", ".venv", "node_modules", ".codi", ".ssh", ".aws"}
 LIMIT = 24000
 
@@ -41,30 +52,42 @@ class Workspace:
     def path(self, name: str) -> Path:
         return self.privacy.check(name)
 
+    def _existing(self, name: str, kind: str) -> Path:
+        """Fail fast, with a hint, for paths that don't exist. Missing paths need no permission:
+        there is nothing to protect, and asking would only confuse the user and the model."""
+        resolved = self.privacy.resolve(name)
+        if not resolved.exists():
+            raise FileNotFoundError(
+                f"No {kind} named '{name}'. Call list_files('.') to see the project layout instead of guessing paths."
+            )
+        if kind == "folder" and not resolved.is_dir():
+            raise NotADirectoryError(f"'{name}' is a file, not a folder. Use read_file('{name}') to open it.")
+        if kind == "file" and resolved.is_dir():
+            raise IsADirectoryError(f"'{name}' is a folder, not a file. Use list_files('{name}') to see inside it.")
+        return resolved
+
     def fingerprint(self, name):
         return self.privacy.inspect(name)["fingerprint"]
 
     def review_call(self, name, args):
         """Prepare only metadata. Never preview protected file contents before consent."""
         records = []
-        if name in {"read_file", "write_file", "replace_text"}:
+        if name == "read_file" and not self.privacy.resolve(args["path"]).exists():
+            pass  # Nothing to protect; the tool reports the missing file.
+        elif name in {"read_file", "write_file", "replace_text"}:
             record = self.privacy.inspect(
                 args["path"], args.get("content") if name == "write_file" else args.get("new")
             )
             if record["reason"]:
                 records.append(record)
         elif name in {"list_files", "search"}:
-            record = self.privacy.inspect(args.get("directory", "."))
-            if record["reason"]:
-                records.append(record)
+            directory = args.get("directory", ".")
+            if self.privacy.resolve(directory).exists():
+                record = self.privacy.inspect(directory)
+                if record["reason"]:
+                    records.append(record)
         elif name == "run_tests":
-            requested = args.get("sensitive_files") or []
-            if (
-                not isinstance(requested, list)
-                or len(requested) > 20
-                or not all(isinstance(p, str) for p in requested)
-            ):
-                raise ValueError("Specify at most 20 exact sensitive file paths")
+            requested = sensitive_list(args.get("sensitive_files"))
             target = args.get("target", ".")
             target_record = self.privacy.inspect(target)
             if target_record["reason"] and self.privacy.resolve(target).is_file():
@@ -72,10 +95,13 @@ class Workspace:
             for filename in requested:
                 path = self.privacy.resolve(filename)
                 if not path.is_file():
-                    raise ValueError("Test access must name individual existing files, never a directory")
+                    raise ValueError(
+                        f"sensitive_files must name existing files: '{filename}' is not one. Leave it empty unless a file is protected."
+                    )
                 record = self.privacy.inspect(filename)
-                record["reason"] = record["reason"] or "Explicit file access for this test run"
-                records.append(record)
+                # Ordinary files are already in the test snapshot; only protected ones need consent.
+                if record["reason"]:
+                    records.append(record)
         unique = {record["path"]: record for record in records}
         return {
             "review_id": uuid.uuid4().hex,
@@ -98,6 +124,7 @@ class Workspace:
         """List source files and folders. Protected entries are omitted without reading their contents."""
         result = []
         omitted = 0
+        self._existing(directory, "folder")
         for p in sorted(self.path(directory).iterdir()):
             rel = str(p.relative_to(self.root))
             try:
@@ -116,6 +143,7 @@ class Workspace:
         """Read numbered UTF-8 lines. Sensitive content requires one-time user permission."""
         if start_line < 1 or end_line < start_line or end_line - start_line > 500:
             raise ValueError("Invalid line range (maximum 501 lines)")
+        self._existing(path, "file")
         data = self.privacy.read(path).decode("utf-8")
         lines = data.splitlines(keepends=True)
         return "".join(f"{i}: {line}" for i, line in enumerate(lines, 1) if start_line <= i <= end_line)[
@@ -164,6 +192,7 @@ class Workspace:
         """Search safe source; excluded directories are pruned and unchanged files use a private in-memory index."""
         if not query or len(query) > 500:
             raise ValueError("Query must have 1–500 characters")
+        self._existing(directory, "folder")
         hits, count = [], 0
         for current, folders, files in os.walk(self.path(directory), followlinks=False):
             safe = []
@@ -253,9 +282,11 @@ class Workspace:
             yield snapshot
 
     def run_tests(
-        self, target: str = ".", sensitive_files: list[str] | None = None, framework: str = "pytest"
+        self, target: str = ".", sensitive_files: list[str] | str | None = None, framework: str = "pytest"
     ) -> str:
-        """Verify code with pytest, Node tests, TypeScript or ESLint in the separate Docker runner. Protected inputs require exact one-operation consent via sensitive_files."""
+        """Run tests with pytest, Node tests, TypeScript or ESLint in the separate Docker runner.
+        target is a test file or folder ('.' runs everything). Leave sensitive_files empty unless a
+        test needs a file that list_files marked as protected."""
         from .runner_client import run_snapshot
 
         if framework not in {"pytest", "node", "typescript", "eslint"}:
@@ -263,19 +294,28 @@ class Workspace:
         rel = str(self.privacy.resolve(target).relative_to(self.root))
         if rel.startswith("-"):
             raise ValueError("Invalid target")
-        for filename in sensitive_files or []:
+        for filename in sensitive_list(sensitive_files):
+            if not self.privacy.resolve(filename).is_file():
+                raise ValueError(f"sensitive_files must name existing files: '{filename}' is not one")
             record = self.privacy.inspect(filename)
-            if not self.privacy.resolve(filename).is_file() or not self.privacy.authorized(record):
+            if record["reason"] and not self.privacy.authorized(record):
                 raise SensitiveAccessRequired("Test input requires one-operation permission")
         if self.before_tests:
             self.before_tests()
         with self.execution_snapshot() as snapshot:
             if not (snapshot / rel).exists():
-                raise ValueError("Test target is absent from the filtered snapshot")
+                raise ValueError(
+                    f"Test target '{target}' doesn't exist or is protected. Call list_files('.') to find the tests, or use '.'."
+                )
             result = run_snapshot(snapshot, self.runner_url, self.runner_token, rel, framework, self.control)
             result["privacy_notice"] = (
                 "Verification covered a filtered copy. Protected files were omitted except exact inputs approved for this operation."
             )
+            if framework == "pytest" and result.get("exit_code") == 5:
+                result["hint"] = (
+                    f"No tests were collected from '{target}'. Point target at a test file (test_*.py) or a "
+                    "folder containing tests, or use '.' for the whole project. If there are no tests yet, write one first."
+                )
             return json.dumps(result)
 
     def diff(self, path: str, content: str) -> str:

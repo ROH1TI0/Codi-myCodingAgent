@@ -74,7 +74,7 @@ def markdown(report: dict) -> str:
     lines = [
         f"# Codi eval: {config['label']}",
         "",
-        f"Mode `{config['mode']}` · model `{config['provider']}/{config['model']}` · "
+        f"Codi {config.get('codi_version', '?')} · mode `{config['mode']}` · model `{config['provider']}/{config['model']}` · "
         f"{summary['tasks']} tasks × {config['repeats']} repeat(s) · suite `{config['suite_hash']}` · {config['started']}",
     ]
     if config.get("disabled_tools"):

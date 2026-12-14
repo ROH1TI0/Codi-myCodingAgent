@@ -9,6 +9,14 @@ import {
   traceKey,
 } from "./reportTypes";
 
+/** Reports store either "2026-12-11 15:33 UTC" or an ISO timestamp; show both readably. */
+const when = (started: string) => {
+  const date = new Date(started);
+  return Number.isNaN(date.getTime())
+    ? started
+    : date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+};
+
 const pct = (value: number | null | undefined) =>
   value == null ? "—" : `${Math.round(value * 100)}%`;
 const num = (value: number | null | undefined, digits = 0) =>
@@ -117,7 +125,7 @@ export function EvalsPage({ reports, selected, onSelect, onLoad, onOpenTrace, sa
             {config.mode === "live"
               ? `${config.provider}/${config.model}`
               : `${config.mode} run (scripted model)`}{" "}
-            · suite {config.suite_hash} · {config.started}
+            · suite {config.suite_hash} · {when(config.started)}
             {config.disabled_tools?.length ? ` · without ${config.disabled_tools.join(", ")}` : ""}
           </p>
         </div>

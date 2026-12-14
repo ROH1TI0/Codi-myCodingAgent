@@ -49,6 +49,7 @@ export type EvalReport = {
     model: string;
     repeats: number;
     disabled_tools?: string[];
+    codi_version?: string;
     suite_hash: string;
     started: string;
   };

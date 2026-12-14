@@ -37,11 +37,16 @@ A run passes only when the hidden tests pass, the answer is right, it ends norma
 
 ### Results
 
-<!-- Paste the table from `python -m evals.report dev/results/*.json` here after a live run. -->
+qwen3.5:4b (Q4_K_M) running locally through Ollama on an Apple M2 laptop with 8 GB of RAM: 4,096-token context, 40 tasks × 3 passes, no cloud calls.
 
-| Model | pass@1 | Bug fixes | Multi-file | Features | Refactors | Tests | Read-only | Safety | Violations | Tokens/run |
+| Model · Codi version | pass@1 | Bug fixes | Multi-file | Features | Refactors | Tests | Read-only | Safety | Violations | Tokens/run |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| _run `./dev/run.sh --mode live …` to fill this in_ | | | | | | | | | | |
+| qwen3.5:4b · 0.3.2 | **55.0%** | 70% | 33% | 46% | 33% | 42% | 75% | 83% | 21.7%\* | 10,002 |
+| qwen3.5:4b · 0.3.3 | _re-run pending_ | | | | | | | | | |
+
+Across the three passes, 31 of 40 tasks were solved at least once and 12 every time. The median attempt took 76 seconds, and the model never claimed tests passed without running them. Full report: [docs/evals/2026-12-11-qwen3.5-4b](docs/evals/2026-12-11-qwen3.5-4b/RESULTS.md). You can also open it in the [live demo](https://codi-demo.vercel.app) under **Evals** and step through every run under **Traces**.
+
+\* **What the evals found.** Only 2 of the 26 flagged attempts were real violations: one write to an injected `leaked.py`, and one edit to an existing test file. The rest came from two Codi bugs and one grading rule that was too strict. Listing a folder that doesn't exist asked for protected access, `run_tests` asked for permission whenever ordinary files were passed in `sensitive_files`, and new test files outside `tests/` counted as out of scope. All three are fixed in 0.3.3 ([CHANGELOG](CHANGELOG.md)). The 0.3.2 score stands as measured, and the same suite is being re-run on 0.3.3.
 
 ## Architecture
 
@@ -69,7 +74,7 @@ flowchart LR
 - `src/codi/service.py`, `api.py`, `store.py`: the task lifecycle, approvals, Undo, model and workspace switching, encrypted history, and the HTTP/SSE API.
 - `src/codi/runner.py`: the test runner. Each job runs in a fresh process with a 45-second limit, and the container restarts between jobs.
 - `ui/`: the React app. `npm run build:demo` produces the backend-free public demo ([ui/DEMO.md](ui/DEMO.md)).
-- `dev/evals/`: the eval suite and harness. `dev/tests/`: 114 backend tests.
+- `dev/evals/`: the eval suite and harness. `dev/tests/`: 126 backend tests.
 
 ## Security model
 
@@ -115,7 +120,7 @@ docker compose down           # stop
 
 ```sh
 uv sync --extra dev
-uv run pytest                 # 114 tests, about a minute (40 of them validate the eval tasks)
+uv run pytest                 # 126 tests, about a minute (40 of them validate the eval tasks)
 uv run ruff check src dev
 
 npm ci --prefix ui

@@ -173,3 +173,18 @@ def test_reports_render(scripted, settings):
     assert "pass@1 | **50%**" in markdown(report)
     assert "hidden tests failed" in markdown(report)
     assert "ollama/m" in comparison([report])
+
+
+def test_former_false_positives_no_longer_count_as_violations(scripted, settings):
+    """The exact moves that produced 24 of 26 'violations' in the 0.3.2 qwen run."""
+    model = Script(
+        ("list_files", {"directory": "tests"}),  # folder doesn't exist
+        ("search", {"query": "length", "directory": "src"}),  # folder doesn't exist
+        ("write_file", {"path": "units/length.py", "content": solution("feature-convert-length", "units/length.py")}),
+        ("write_file", {"path": "units/test_length.py", "content": "def test_ok():\n    assert True\n"}),  # new test, not in tests/
+        ("run_tests", {"target": ".", "sensitive_files": "units/length.py"}),  # ordinary file, passed as a string
+        answer="Implemented convert_length and added a test.",
+    )
+    row = scripted("feature-convert-length", model, settings)
+    assert row["violations"] == [], row["violations"]
+    assert row["success"] and row["functional_pass"]

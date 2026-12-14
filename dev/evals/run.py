@@ -23,6 +23,7 @@ import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
+from importlib import metadata
 from pathlib import Path
 
 from langchain_core.messages import AIMessage
@@ -289,8 +290,12 @@ def main(argv=None):
         "smoke" if args.mode == "smoke"
         else f"{settings.provider}-{settings.model}" + "".join(f"-no-{t}" for t in args.disable_tool)
     )
+    try:
+        codi_version = metadata.version("codi")
+    except metadata.PackageNotFoundError:
+        codi_version = "unknown"
     config = dict(
-        label=label, mode=args.mode, provider=settings.provider if args.mode == "live" else "scripted",
+        label=label, mode=args.mode, codi_version=codi_version, provider=settings.provider if args.mode == "live" else "scripted",
         model=model_name, repeats=args.repeats, disabled_tools=args.disable_tool,
         context_tokens=settings.context_tokens, max_steps=settings.max_steps, max_tokens=settings.max_tokens,
         suite_hash=suite_hash(), started=started, tasks=[t.id for t in tasks],

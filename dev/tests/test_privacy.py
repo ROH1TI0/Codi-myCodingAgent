@@ -121,7 +121,7 @@ def test_test_run_grant_covers_only_explicit_files_and_expires(tmp_path):
         assert not (snapshot / ".env").exists()
     with pytest.raises(SensitiveAccessRequired):
         ws.run_tests(**args)
-    with pytest.raises(ValueError, match="individual"):
+    with pytest.raises(ValueError, match="must name existing files"):
         ws.review_call("run_tests", {"sensitive_files": ["."]})
 
 
