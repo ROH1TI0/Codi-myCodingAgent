@@ -125,7 +125,8 @@ export function EvalsPage({ reports, selected, onSelect, onLoad, onOpenTrace, sa
             {config.mode === "live"
               ? `${config.provider}/${config.model}`
               : `${config.mode} run (scripted model)`}{" "}
-            · suite {config.suite_hash} · {when(config.started)}
+            {config.codi_version ? `· Codi ${config.codi_version} ` : ""}· suite {config.suite_hash}{" "}
+            · {when(config.started)}
             {config.disabled_tools?.length ? ` · without ${config.disabled_tools.join(", ")}` : ""}
           </p>
         </div>

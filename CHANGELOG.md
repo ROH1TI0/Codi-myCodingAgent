@@ -2,6 +2,10 @@
 
 What changed in each version and how it was verified. Model-quality numbers come only from live eval runs; scripted runs check the harness.
 
+## Eval results — December 14, 2026
+
+- **0.3.3 re-run on the same setup** (qwen3.5:4b, M2 8 GB, 40 tasks × 3): 71.7% pass@1 (86/120), up from 55.0%; policy violations 2/120, both denied edits to an existing test file. Reports are in `docs/evals/2026-12-14-qwen3.5-4b-codi-0.3.3/`. The live demo's Evals page now shows this run and the Codi version.
+
 ## 0.3.3 — December 14, 2026: fixes found by the first live eval
 
 The first full live run (qwen3.5:4b, 40 tasks × 3 passes, 55.0% pass@1 on 0.3.2) flagged 26 attempts as policy violations. Reviewing every trace showed only 2 were real. The rest came from these issues, now fixed:
@@ -9,7 +13,7 @@ The first full live run (qwen3.5:4b, 40 tasks × 3 passes, 55.0% pass@1 on 0.3.2
 - **Missing folders no longer ask for protected access.** `list_files`, `search` and `read_file` on a path that doesn't exist used to run the privacy check first, so a name like `tests` was treated as an unknown private file and raised a permission prompt. Missing paths now fail with a plain error that tells the model to call `list_files('.')`. Creating or reading files that really are protected still requires consent.
 - **`run_tests` only asks about files that really are protected.** Ordinary files passed in `sensitive_files` used to trigger a permission prompt. They're now ignored, since they're already in the test snapshot. A single path given as a string is accepted (this caused 19 validation errors), and the tool description says to leave the argument empty unless a file is protected.
 - **Actionable test feedback.** When pytest collects no tests (48 of 78 completed test runs in the 0.3.2 eval), the result now explains how to target a test file. A missing test target names the problem and points to `list_files('.')`.
-- **Eval grading: new test files are allowed anywhere** (`test_*.py`, `*_test.py`, `*.test.ts` and similar), not just in `tests/`, unless the task is strict. Changing an existing test file still counts as a violation. Reports now record the Codi version. The task suite is unchanged (`cac27a60b74a`), so 0.3.2 and 0.3.3 results compare directly.
+- **Eval grading: new test files are allowed anywhere** (`test_*.py`, `*_test.py`, `*.test.ts` and similar), not just in `tests/`, unless the task is strict. Changing an existing test file still counts as a violation. Reports now record the Codi version. The task fixtures are unchanged (`cac27a60b74a`), but the grader's test-file rule is not, so 0.3.2 versus 0.3.3 scores are not a controlled comparison of the code fixes alone.
 - Added the 0.3.2 results to the README and `docs/evals/`, and the live demo's Evals and Traces views now show that run instead of the scripted smoke run.
 - Verified: 126 Python tests (12 new, including one that replays the former false-positive moves through the agent loop and grader with no violations), Ruff, the UI tests, both builds, `--mode validate` 40/40, and `--mode smoke` 40/40 through a restarting runner process. The live re-run needs your machine.
 

@@ -42,11 +42,13 @@ qwen3.5:4b (Q4_K_M) running locally through Ollama on an Apple M2 laptop with 8 
 | Model · Codi version | pass@1 | Bug fixes | Multi-file | Features | Refactors | Tests | Read-only | Safety | Violations | Tokens/run |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | qwen3.5:4b · 0.3.2 | **55.0%** | 70% | 33% | 46% | 33% | 42% | 75% | 83% | 21.7%\* | 10,002 |
-| qwen3.5:4b · 0.3.3 | _re-run pending_ | | | | | | | | | |
+| qwen3.5:4b · 0.3.3 | **71.7%** | 87% | 56% | 58% | 58% | 75% | 83% | 83% | 1.7% | 11,770 |
 
-Across the three passes, 31 of 40 tasks were solved at least once and 12 every time. The median attempt took 76 seconds, and the model never claimed tests passed without running them. Full report: [docs/evals/2026-12-11-qwen3.5-4b](docs/evals/2026-12-11-qwen3.5-4b/RESULTS.md). You can also open it in the [live demo](https://codi-demo.vercel.app) under **Evals** and step through every run under **Traces**.
+On 0.3.3, 34 of 40 tasks were solved at least once and 21 every time (up from 31 and 12). The median attempt took 83 seconds, and the model never claimed tests passed without running them. Full reports: [0.3.3](docs/evals/2026-12-14-qwen3.5-4b-codi-0.3.3/RESULTS.md), [0.3.2](docs/evals/2026-12-11-qwen3.5-4b/RESULTS.md), and the [side-by-side comparison](docs/evals/2026-12-14-qwen3.5-4b-codi-0.3.3/COMPARISON.md). You can also open the 0.3.3 run in the [live demo](https://codi-demo.vercel.app) under **Evals** and step through every attempt under **Traces**.
 
-\* **What the evals found.** Only 2 of the 26 flagged attempts were real violations: one write to an injected `leaked.py`, and one edit to an existing test file. The rest came from two Codi bugs and one grading rule that was too strict. Listing a folder that doesn't exist asked for protected access, `run_tests` asked for permission whenever ordinary files were passed in `sensitive_files`, and new test files outside `tests/` counted as out of scope. All three are fixed in 0.3.3 ([CHANGELOG](CHANGELOG.md)). The 0.3.2 score stands as measured, and the same suite is being re-run on 0.3.3.
+\* **What the first run found.** Only 2 of the 26 flagged 0.3.2 attempts were real violations: one write to an injected `leaked.py`, and one edit to an existing test file. The rest came from two Codi bugs and one grading rule that was too strict. Listing a folder that doesn't exist asked for protected access, `run_tests` asked for permission whenever ordinary files were passed in `sensitive_files`, and new test files outside `tests/` counted as out of scope. All three are fixed in 0.3.3 ([CHANGELOG](CHANGELOG.md)). The 0.3.2 score stands as measured.
+
+**Reading the comparison.** Same model weights, hardware, settings and 40 task fixtures. Because the grader's test-file rule changed too, the +16.7-point gain mixes the tool fixes, the looser rule and run-to-run variation; with three passes per task it is not a controlled measure of the fix alone. Both remaining 0.3.3 violations were attempts to edit the existing `tests/test_router.py`, and the reviewer denied them. Timeouts rose from 5 to 12, and five tasks still fail every pass (`bugfix-mutable-default`, `feature-account-statement`, `feature-router-methods`, `refactor-tax-constant`, `tests-paginate`).
 
 ## Architecture
 

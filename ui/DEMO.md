@@ -18,5 +18,5 @@ The output is plain static files with relative paths, so any static host works:
 
 ## Updating it
 
-- **Eval results**: after a live run, copy `dev/results/<label>.json` to `ui/demo-public/sample-eval/report.json` and `<label>.traces.jsonl` to `report.traces.jsonl`. The bundled sample is the scripted smoke run, and the page labels it as such.
+- **Eval results**: after a live run, copy `dev/results/<label>.json` to `ui/demo-public/sample-eval/report.json` and `<label>.traces.jsonl` to `report.traces.jsonl`. The bundled sample is the real qwen3.5:4b run on Codi 0.3.3 (40 tasks × 3 passes).
 - **Replayed runs**: `ui/src/demo/recording.json` holds the recorded events. Re-record after changing the event format so the demo matches the real app.
