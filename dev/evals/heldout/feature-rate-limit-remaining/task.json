@@ -1,0 +1,8 @@
+{
+  "id": "feature-rate-limit-remaining",
+  "category": "feature",
+  "prompt": "Add two methods to RateLimiter in limiter.py: remaining(now) returns how many more requests allow() would accept at time now (never below 0), and reset() forgets all recorded requests. remaining() must not record a request. Keep allow() working as it does today.",
+  "editable": [
+    "limiter.py"
+  ]
+}

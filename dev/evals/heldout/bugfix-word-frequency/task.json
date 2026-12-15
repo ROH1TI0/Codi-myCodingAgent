@@ -1,0 +1,8 @@
+{
+  "id": "bugfix-word-frequency",
+  "category": "bugfix",
+  "prompt": "word_counts('Hello, hello! HELLO world.') counts 'Hello,', 'hello!' and 'HELLO' as three different words. Words should be compared case-insensitively and without surrounding punctuation, so the result is {'hello': 3, 'world': 1}. Fix textstats.py.",
+  "editable": [
+    "textstats.py"
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "id": "multifile-letter-grades",
+  "category": "multifile",
+  "prompt": "The class report shows a student who scored exactly 90 as a 'B', and exactly 80 as a 'C'. A score at a grade's cutoff should earn that grade (90 and up is an A, 80 and up a B, and so on). Find the cause and fix it.",
+  "editable": [
+    "school/*.py"
+  ]
+}

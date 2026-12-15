@@ -1,0 +1,8 @@
+{
+  "id": "multifile-log-levels",
+  "category": "multifile",
+  "prompt": "filter_records(records, 'INFO') should keep INFO, WARNING and ERROR records and drop DEBUG, but it drops the WARNING records. Find the cause and fix it.",
+  "editable": [
+    "logkit/*.py"
+  ]
+}

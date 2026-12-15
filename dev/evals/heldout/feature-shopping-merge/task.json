@@ -1,0 +1,8 @@
+{
+  "id": "feature-shopping-merge",
+  "category": "feature",
+  "prompt": "Add merge(other) to ShoppingList in shopping.py. It adds every item from another ShoppingList into this one, adding up quantities when the same item appears in both. Item names match case-insensitively and keep the spelling already in this list. merge must not change the other list and should return self.",
+  "editable": [
+    "shopping.py"
+  ]
+}

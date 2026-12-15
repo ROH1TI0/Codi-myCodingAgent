@@ -163,7 +163,9 @@ class Privacy:
     def resolve(self, name: str, *, metadata=False):
         rel = Path(name)
         if rel.is_absolute() or ".." in rel.parts:
-            raise ValueError("Absolute paths and traversal are not allowed")
+            raise ValueError(
+                "Absolute paths and traversal are not allowed. Use a path relative to the project root, like 'src/app.py'."
+            )
         if not metadata and (
             self.root.name in SYSTEM_DIRS or any(p in SYSTEM_DIRS or p == POLICY_FILE for p in rel.parts)
         ):

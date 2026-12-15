@@ -1,0 +1,8 @@
+{
+  "id": "tests-leap-year",
+  "category": "write-tests",
+  "prompt": "Write pytest tests in tests/test_calendar_rules.py for is_leap() and days_in_february() in calendar_rules.py. Cover ordinary years, years divisible by 4, century years and years divisible by 400. Do not change calendar_rules.py.",
+  "editable": [
+    "tests/*.py"
+  ]
+}

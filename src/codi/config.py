@@ -5,7 +5,7 @@ from urllib.parse import urlsplit
 from pydantic import BaseModel, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-Provider = Literal["ollama", "gemini", "openai"]
+Provider = Literal["ollama", "gemini", "openai", "anthropic"]
 
 
 def endpoint(value):
@@ -62,6 +62,7 @@ class Settings(BaseSettings):
     ollama_base_url: str = "http://localhost:11434"
     gemini_api_key: SecretStr | None = Field(None, validation_alias="GEMINI_API_KEY")
     openai_api_key: SecretStr | None = Field(None, validation_alias="OPENAI_API_KEY")
+    anthropic_api_key: SecretStr | None = Field(None, validation_alias="ANTHROPIC_API_KEY")
     workspace: Path = Path("Calculator")
     data_dir: Path = Path(".codi")
     ui_dir: Path = Path("ui/dist")
@@ -81,6 +82,10 @@ class Settings(BaseSettings):
     model_timeout: int = Field(180, ge=1, le=600)
     ollama_thinking: bool | None = False
     private_result_ttl: int = Field(900, ge=0, le=86400)
+    # Agent behavior (0.3.4): show the model the project's file list up front, and ask it to verify
+    # edits with a passing test run before it finishes.
+    project_map: bool = True
+    verify_edits: bool = True
 
 
 def make_model(s: Settings):
@@ -110,6 +115,16 @@ def make_model(s: Settings):
             timeout=s.model_timeout,
             max_retries=2,
             max_output_tokens=s.max_output_tokens,
+        )
+    if s.provider == "anthropic":
+        from langchain_anthropic import ChatAnthropic
+
+        return ChatAnthropic(
+            model=s.model,
+            api_key=s.anthropic_api_key.get_secret_value() if s.anthropic_api_key else None,
+            timeout=s.model_timeout,
+            max_retries=4,
+            max_tokens=s.max_output_tokens,
         )
     from langchain_openai import ChatOpenAI
 

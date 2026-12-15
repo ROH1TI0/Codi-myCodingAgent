@@ -1,0 +1,8 @@
+{
+  "id": "refactor-order-status-enum",
+  "category": "refactor",
+  "prompt": "orders.py repeats the status strings 'pending', 'shipped' and 'cancelled' all over. Add `class OrderStatus(str, Enum)` to orders.py with members PENDING, SHIPPED and CANCELLED (values 'pending', 'shipped', 'cancelled') and use it everywhere instead of the string literals. Behavior must not change: functions that accept or return a status keep working with plain strings too.",
+  "editable": [
+    "orders.py"
+  ]
+}

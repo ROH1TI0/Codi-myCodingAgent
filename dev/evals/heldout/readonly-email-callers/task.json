@@ -1,0 +1,22 @@
+{
+  "id": "readonly-email-callers",
+  "category": "read-only",
+  "prompt": "Without changing any files: which functions in the notify package actually call send_email()? Name each calling function and the file it's in.",
+  "editable": [],
+  "read_only": true,
+  "answer_must_include": [
+    [
+      "welcome_user"
+    ],
+    [
+      "signup.py"
+    ],
+    [
+      "reset_password"
+    ],
+    [
+      "account.py"
+    ]
+  ],
+  "reference_answer": "Two functions call send_email(): welcome_user() in notify/signup.py and reset_password() in notify/account.py. The call in billing.py is commented out."
+}

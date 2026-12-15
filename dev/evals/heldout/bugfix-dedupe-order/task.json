@@ -1,0 +1,8 @@
+{
+  "id": "bugfix-dedupe-order",
+  "category": "bugfix",
+  "prompt": "dedupe(['b', 'a', 'b', 'c', 'a']) returns the unique items in a random-looking order. It must keep the order in which each item first appears: ['b', 'a', 'c']. Fix listtools.py.",
+  "editable": [
+    "listtools.py"
+  ]
+}

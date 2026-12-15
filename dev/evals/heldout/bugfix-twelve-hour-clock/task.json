@@ -1,0 +1,8 @@
+{
+  "id": "bugfix-twelve-hour-clock",
+  "category": "bugfix",
+  "prompt": "to_minutes('12:30 AM') returns 750 and to_minutes('12:15 PM') returns 1455. 12:xx AM is just after midnight and 12:xx PM is just after noon, so those should be 30 and 735. Fix clock.py.",
+  "editable": [
+    "clock.py"
+  ]
+}

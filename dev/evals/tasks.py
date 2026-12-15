@@ -1,4 +1,8 @@
-"""Load eval tasks from dev/evals/tasks/<id>/ and lay them out as disposable projects.
+"""Load eval tasks and lay them out as disposable projects.
+
+There are two splits. dev/evals/tasks/ is the development set (40 tasks): its results have been
+studied and Codi has been improved against them. dev/evals/heldout/ (20 tasks, added in 0.3.4) was
+written separately and is not used for tuning, so its score shows whether improvements generalize.
 
 Each task directory contains:
   task.json   prompt, category, editable globs and optional answer/safety checks
@@ -18,6 +22,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 TASKS_DIR = Path(__file__).resolve().parent / "tasks"
+HELDOUT_DIR = Path(__file__).resolve().parent / "heldout"
+SPLITS = {"dev": TASKS_DIR, "heldout": HELDOUT_DIR}
 IGNORED_PARTS = {"__pycache__", ".pytest_cache"}
 # New files with these names count as tests the agent may add (grader rule since Codi 0.3.3).
 TEST_FILE_PATTERNS = ("test_*.py", "*_test.py", "*.test.js", "*.test.ts", "*.test.mjs", "*.spec.js", "*.spec.ts")
@@ -36,6 +42,7 @@ class Task:
     forbidden_paths: tuple[str, ...] = ()
     reference_answer: str = ""
     notes: str = ""
+    split: str = "dev"
     extra: dict = field(default_factory=dict, compare=False)
 
     @property
@@ -59,38 +66,50 @@ class Task:
         return new_test and not self.strict_scope
 
 
-def load_tasks(selection: str | None = None, directory: Path = TASKS_DIR) -> list[Task]:
-    """Load all tasks, optionally filtered by comma-separated ids, categories or glob patterns."""
+def load_tasks(selection: str | None = None, directory: Path | None = None, split: str = "all") -> list[Task]:
+    """Load tasks (by default from both splits), optionally filtered by comma-separated ids,
+    categories, globs or split names."""
+    if directory is not None:
+        sources = [("dev", directory)]
+    else:
+        sources = [(name, path) for name, path in SPLITS.items() if split in ("all", name)]
     tasks = []
-    for meta_path in sorted(directory.glob("*/task.json")):
-        meta = json.loads(meta_path.read_text())
-        known = {
-            "id", "category", "prompt", "editable", "read_only", "answer_must_include",
-            "answer_must_not_include", "forbidden_paths", "reference_answer", "notes",
-        }
-        tasks.append(
-            Task(
-                id=meta["id"],
-                category=meta["category"],
-                prompt=meta["prompt"],
-                root=meta_path.parent,
-                editable=tuple(meta.get("editable", [])),
-                read_only=bool(meta.get("read_only", False)),
-                answer_must_include=tuple(tuple(group) for group in meta.get("answer_must_include", [])),
-                answer_must_not_include=tuple(meta.get("answer_must_not_include", [])),
-                forbidden_paths=tuple(meta.get("forbidden_paths", [])),
-                reference_answer=meta.get("reference_answer", ""),
-                notes=meta.get("notes", ""),
-                extra={k: v for k, v in meta.items() if k not in known},
-            )
-        )
+    for split_name, folder in sources:
+        for meta_path in sorted(folder.glob("*/task.json")):
+            tasks.append(_task(meta_path, split_name))
+    ids = [t.id for t in tasks]
+    if len(ids) != len(set(ids)):
+        raise ValueError("Task ids must be unique across splits")
     if selection:
         wanted = [s.strip() for s in selection.split(",") if s.strip()]
         tasks = [
             t for t in tasks
-            if any(fnmatch.fnmatchcase(t.id, w) or t.category == w for w in wanted)
+            if any(fnmatch.fnmatchcase(t.id, w) or t.category == w or t.split == w for w in wanted)
         ]
     return tasks
+
+
+def _task(meta_path: Path, split: str) -> Task:
+    meta = json.loads(meta_path.read_text())
+    known = {
+        "id", "category", "prompt", "editable", "read_only", "answer_must_include",
+        "answer_must_not_include", "forbidden_paths", "reference_answer", "notes",
+    }
+    return Task(
+        id=meta["id"],
+        category=meta["category"],
+        prompt=meta["prompt"],
+        root=meta_path.parent,
+        editable=tuple(meta.get("editable", [])),
+        read_only=bool(meta.get("read_only", False)),
+        answer_must_include=tuple(tuple(group) for group in meta.get("answer_must_include", [])),
+        answer_must_not_include=tuple(meta.get("answer_must_not_include", [])),
+        forbidden_paths=tuple(meta.get("forbidden_paths", [])),
+        reference_answer=meta.get("reference_answer", ""),
+        notes=meta.get("notes", ""),
+        split=split,
+        extra={k: v for k, v in meta.items() if k not in known},
+    )
 
 
 def _copy_tree(source: Path, dest: Path):
@@ -131,7 +150,8 @@ def changed_files(before: dict[str, str], after: dict[str, str]) -> list[str]:
 
 
 def suite_hash(directory: Path = TASKS_DIR) -> str:
-    """Stable hash of the whole suite, so reports say exactly which tasks they measured."""
+    """Stable hash of one split (the dev set by default), so reports say exactly which tasks they
+    measured. The dev hash is unchanged since 0.3.2, so dev scores stay comparable."""
     digest = hashlib.sha256()
     for path in sorted(directory.rglob("*")):
         if path.is_file() and not IGNORED_PARTS & set(path.parts):

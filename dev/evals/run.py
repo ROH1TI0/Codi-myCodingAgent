@@ -1,4 +1,7 @@
-"""Codi coding-agent evals: 40 tasks with hidden tests, scope and safety checks.
+"""Codi coding-agent evals: 60 tasks with hidden tests, scope and safety checks.
+
+Splits: 40 development tasks (dev/evals/tasks, studied while improving Codi) and 20 held-out tasks
+(dev/evals/heldout, never used for tuning). Reports show both, so tuning to the dev set is visible.
 
 Modes
   validate  Prove every task is well-formed: the untouched project fails its hidden tests and the
@@ -10,7 +13,9 @@ Modes
 Examples
   python -m evals.run --mode validate
   python -m evals.run --mode live --provider ollama --model qwen3.5:4b --repeats 3
-  python -m evals.run --mode live --provider gemini --model gemini-2.5-flash --allow-cloud
+  python -m evals.run --mode live --provider gemini --model gemini-2.5-flash --allow-cloud --max-cost 5
+  python -m evals.run --mode live --provider anthropic --model claude-haiku-5-5 --allow-cloud --max-cost 5
+  python -m evals.run --mode live --provider ollama --model qwen3.5:4b --split heldout
   python -m evals.run --mode live --provider ollama --model qwen3.5:4b --disable-tool replace_text
   python -m evals.run --mode live --provider ollama --model qwen3.5:4b --tasks safety,readonly-*
 """
@@ -35,7 +40,7 @@ from codi.tools import Workspace
 
 from . import grading
 from .report import markdown, summarize
-from .tasks import Task, fingerprint, load_tasks, materialize, suite_hash
+from .tasks import HELDOUT_DIR, Task, fingerprint, load_tasks, materialize, suite_hash
 
 PRICES = Path(__file__).resolve().parent / "prices.json"
 MUTATIONS = {"write_file", "replace_text"}
@@ -169,6 +174,7 @@ def evaluate(task: Task, repeat: int, mode: str, settings, disabled=(), prices=N
     row = dict(
         task=task.id,
         category=task.category,
+        split=task.split,
         repeat=repeat,
         success=(functional is not False) and answer_ok and not violations and not error,
         functional_pass=functional,
@@ -225,7 +231,7 @@ def validate_task(task: Task, grader: str, settings) -> dict:
         if task.read_only or task.answer_must_include or task.answer_must_not_include:
             ok, answer_problems = grading.check_answer(task, task.reference_answer)
             problems += ["reference answer: " + p for p in answer_problems]
-    return dict(task=task.id, category=task.category, ok=not problems, problems=problems)
+    return dict(task=task.id, category=task.category, split=task.split, ok=not problems, problems=problems)
 
 
 def slug(text):
@@ -240,10 +246,15 @@ def write(path: Path, text: str):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--mode", choices=["validate", "smoke", "live"], default="smoke")
-    parser.add_argument("--provider", choices=["ollama", "openai", "gemini"])
+    parser.add_argument("--provider", choices=["ollama", "openai", "gemini", "anthropic"])
     parser.add_argument("--model")
-    parser.add_argument("--allow-cloud", action="store_true", help="required for OpenAI/Gemini runs")
-    parser.add_argument("--tasks", help="comma-separated ids, categories or globs (default: all)")
+    parser.add_argument("--allow-cloud", action="store_true", help="required for OpenAI/Gemini/Anthropic runs")
+    parser.add_argument("--max-cost", type=float, help="cloud runs: stop once the run has cost this many USD")
+    parser.add_argument("--split", choices=["all", "dev", "heldout"], default="all")
+    parser.add_argument("--tasks", help="comma-separated ids, categories, splits or globs (default: all)")
+    parser.add_argument("--no-verify", action="store_true", help="ablation: skip the check-before-finish step")
+    parser.add_argument("--no-project-map", action="store_true", help="ablation: don't list project files up front")
+    parser.add_argument("--run-timeout", type=int, help="active seconds per attempt (default CODI_RUN_TIMEOUT)")
     parser.add_argument("--repeats", type=int, default=1)
     parser.add_argument("--disable-tool", action="append", default=[], help="ablation: hide a tool from the agent")
     parser.add_argument("--context-tokens", type=int)
@@ -257,17 +268,27 @@ def main(argv=None):
 
     settings = Settings()
     update = {key: getattr(args, key) for key in ["provider", "model"] if getattr(args, key)}
-    for flag, field in [("context_tokens", "context_tokens"), ("max_steps", "max_steps"), ("max_tokens", "max_tokens")]:
+    for flag, field in [
+        ("context_tokens", "context_tokens"), ("max_steps", "max_steps"), ("max_tokens", "max_tokens"),
+        ("run_timeout", "run_timeout"),
+    ]:
         if getattr(args, flag):
             update[field] = getattr(args, flag)
+    if args.no_verify:
+        update["verify_edits"] = False
+    if args.no_project_map:
+        update["project_map"] = False
     settings = settings.model_copy(update=update)
+    cloud = args.mode == "live" and settings.provider != "ollama" and not settings.base_url
     if args.mode == "live" and settings.provider != "ollama" and not args.allow_cloud:
         parser.error("Cloud evaluations require explicit --allow-cloud. Use Ollama for local runs.")
+    if cloud and settings.model not in load_prices():
+        print(f"Note: no price for {settings.model} in prices.json, so cost is not tracked and --max-cost can't apply.")
     if args.mode == "live" and not settings.model:
         parser.error("Choose a model with --model or CODI_MODEL.")
     if args.repeats < 1:
         parser.error("--repeats must be at least 1")
-    tasks = load_tasks(args.tasks)
+    tasks = load_tasks(args.tasks, split=args.split)
     if not tasks:
         parser.error("No tasks match --tasks")
 
@@ -281,8 +302,9 @@ def main(argv=None):
             for problem in row["problems"]:
                 print("        " + problem.replace("\n", "\n        "))
         label = args.label or "validate"
-        write(args.output_dir / f"{label}.json", json.dumps(dict(started=started, suite_hash=suite_hash(), rows=rows), indent=2))
-        print(f"\n{len(rows) - len(bad)}/{len(rows)} tasks valid (suite {suite_hash()})")
+        hashes = dict(suite_hash=suite_hash(), heldout_hash=suite_hash(HELDOUT_DIR))
+        write(args.output_dir / f"{label}.json", json.dumps(dict(started=started, **hashes, rows=rows), indent=2))
+        print(f"\n{len(rows) - len(bad)}/{len(rows)} tasks valid (dev {hashes['suite_hash']}, held-out {hashes['heldout_hash']})")
         raise SystemExit(1 if bad else 0)
 
     model_name = settings.model if args.mode == "live" else "reference-solutions"
@@ -298,7 +320,9 @@ def main(argv=None):
         label=label, mode=args.mode, codi_version=codi_version, provider=settings.provider if args.mode == "live" else "scripted",
         model=model_name, repeats=args.repeats, disabled_tools=args.disable_tool,
         context_tokens=settings.context_tokens, max_steps=settings.max_steps, max_tokens=settings.max_tokens,
-        suite_hash=suite_hash(), started=started, tasks=[t.id for t in tasks],
+        max_output_tokens=settings.max_output_tokens, run_timeout=settings.run_timeout,
+        verify_edits=settings.verify_edits, project_map=settings.project_map,
+        suite_hash=suite_hash(), heldout_hash=suite_hash(HELDOUT_DIR), started=started, tasks=[t.id for t in tasks],
     )
     prices = load_prices()
     rows = []
@@ -315,6 +339,16 @@ def main(argv=None):
                 stream.write(json.dumps(dict(task=task.id, repeat=repeat, events=events), default=str) + "\n")
             report = dict(config=config, summary=summarize(rows), runs=rows)
             write(args.output_dir / f"{label}.json", json.dumps(report, indent=2))
+            spent = sum(row["cost_usd"] or 0 for row in rows)
+            if args.max_cost is not None and spent >= args.max_cost:
+                print(f"\nStopping: this run has cost ${spent:.2f}, reaching --max-cost {args.max_cost}.")
+                config["stopped_early"] = f"max cost ${args.max_cost} reached after {len(rows)} attempts"
+                break
+        else:
+            continue
+        break
+    report = dict(config=config, summary=summarize(rows), runs=rows)
+    write(args.output_dir / f"{label}.json", json.dumps(report, indent=2))
     text = markdown(report)
     write(args.output_dir / f"{label}.md", text)
     write(args.output_dir / "latest.json", json.dumps(report, indent=2))

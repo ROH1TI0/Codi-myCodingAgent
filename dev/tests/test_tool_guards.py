@@ -80,7 +80,7 @@ def test_run_tests_explains_when_nothing_was_collected(ws, monkeypatch):
     )
     result = json.loads(ws.run_tests("pkg/calc.py", sensitive_files="pkg/calc.py"))
     assert result["exit_code"] == 5 and "test_*.py" in result["hint"]
-    with pytest.raises(ValueError, match=r"list_files\('\.'\)"):
+    with pytest.raises(ValueError, match="no test files.*test_code"):
         ws.run_tests("tests")
 
 

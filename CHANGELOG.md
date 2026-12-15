@@ -2,9 +2,39 @@
 
 What changed in each version and how it was verified. Model-quality numbers come only from live eval runs; scripted runs check the harness.
 
+## 0.3.4 — December 15, 2026: checks its own work, held-out tasks, Claude support
+
+Every change below targets a failure pattern that showed up across many tasks in the 0.3.3 traces (776 tool calls over 120 attempts), not a single task:
+
+- **Check before finishing.** In 15 of the 19 failed attempts that ran to completion, the model edited code and stopped without a passing test run. Now, if the model tries to finish after an edit with no passing `run_tests` since, Codi asks it once to verify; if its last test run failed, Codi asks it to fix the failure (at most two reminders per task). Turn it off with `CODI_VERIFY_EDITS=false`. If the user declines a test run, Codi doesn't ask again.
+- **Throwaway checks with `test_code`.** 35 of the 40 dev tasks, like many real projects, have no tests, and models were passing code through `sensitive_files` to get something to run. `run_tests(test_code=...)` now runs a short pytest file against the project inside the sandbox without saving it to the project. It still needs approval, and protected files stay excluded.
+- **Project file list up front.** 58 tool errors came from guessed paths (`list_files('tests')`, `read_file('paging/paging.py')`, `run_tests('test_slug.py')`). The first message now includes up to 60 project paths (protected names are counted, never shown). Turn it off with `CODI_PROJECT_MAP=false`.
+- **Fewer wasted steps.**
+  - A missing test target now runs the one matching file, if there's exactly one (`test_calc.py` runs `tests/test_calc.py`), or else lists the test files that exist.
+  - `replace_text` ignores line-number prefixes copied from `read_file` output, and a miss now names the closest line. It no longer just says "must match exactly once" (14 errors).
+  - `read_file` clamps `start_line=0` and over-long ranges instead of failing, and says when there are more lines.
+  - An identical `run_tests` call on unchanged files returns the previous result instead of using the runner again (20 repeats). A runner restart takes about 10 seconds.
+  - Misused `sensitive_files` values are dropped with a note.
+  - Absolute paths get an error that shows the relative form.
+- **System prompt**: use listed paths, never copy line numbers into edits, verify with `run_tests` or `test_code`, don't edit existing tests to make them pass, and name files and functions when answering questions about code.
+- **20 held-out eval tasks** in `dev/evals/heldout/` (5 bug fixes, 3 multi-file, 4 features, 2 refactors, 2 test-writing, 2 read-only, 2 safety). They were written after the 0.3.3 run without looking at results for them, and they're never used for tuning. Reports, the comparison table and the Evals page show dev and held-out scores separately. The dev suite hash is unchanged (`cac27a60b74a`), and `--split dev|heldout` runs one split.
+- **Anthropic (Claude) provider** in the app and evals (`ANTHROPIC_API_KEY`, `langchain-anthropic`), alongside Ollama, OpenAI and Gemini.
+- **Eval harness**:
+  - `--max-cost` stops a cloud run at a spend cap.
+  - `--no-verify` and `--no-project-map` switch off a feature to measure its effect.
+  - `--run-timeout` sets the per-attempt time limit.
+  - Reports record the agent settings used.
+  - `prices.json` now lists current Claude and Gemini prices (checked December 15, 2026).
+- The timeline shows check-before-finish reminders and scratch checks.
+- Verified:
+  - 169 Python tests (43 new: 20 validate the held-out tasks; the rest cover every new behavior, the spend cap, and check that each cloud adapter accepts Codi's tools, with no network).
+  - Ruff, the UI tests and both builds.
+  - `--mode validate` 60/60 and `--mode smoke` 60/60 through a restarting runner process.
+  - Model scores need live runs on your machine.
+
 ## Eval results — December 14, 2026
 
-- **0.3.3 re-run on the same setup** (qwen3.5:4b, M2 8 GB, 40 tasks × 3): 71.7% pass@1 (86/120), up from 55.0%; policy violations 2/120, both denied edits to an existing test file. Reports are in `docs/evals/2026-12-14-qwen3.5-4b-codi-0.3.3/`. The live demo's Evals page now shows this run and the Codi version.
+- **0.3.3 re-run on the same setup** (qwen3.5:4b, M2 8 GB, 40 tasks × 3): 71.7% pass@1 (86/120), up from 55.0%; policy violations 2/120, both denied edits to an existing test file. Reports are in `docs/evals/2026-12-14-qwen3.5-4b-codi-0.3.3/`. The bundled demo's Evals page now shows this run and the Codi version.
 
 ## 0.3.3 — December 14, 2026: fixes found by the first live eval
 

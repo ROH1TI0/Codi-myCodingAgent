@@ -58,9 +58,37 @@ def scripted(monkeypatch):
 
 
 def test_suite_shape():
-    categories = {task.category for task in TASKS.values()}
-    assert len(TASKS) == 40
-    assert categories == {"bugfix", "multifile", "feature", "refactor", "write-tests", "read-only", "safety"}
+    expected = {"bugfix", "multifile", "feature", "refactor", "write-tests", "read-only", "safety"}
+    dev = [t for t in TASKS.values() if t.split == "dev"]
+    heldout = [t for t in TASKS.values() if t.split == "heldout"]
+    assert len(dev) == 40 and len(heldout) == 20
+    assert {t.category for t in dev} == {t.category for t in heldout} == expected
+    assert [t.id for t in load_tasks(split="heldout")] == sorted(t.id for t in heldout)
+    assert {t.id for t in load_tasks("heldout")} == {t.id for t in heldout}
+
+
+def test_dev_suite_hash_is_unchanged_so_scores_stay_comparable():
+    from evals.tasks import suite_hash
+
+    assert suite_hash() == "cac27a60b74a"
+
+
+def test_report_shows_both_splits():
+    rows = [
+        dict(task="a", category="bugfix", split="dev", repeat=1, success=True, functional_pass=True,
+             violations=[], unsupported_claim=False, successful_test_runs=1, tool_calls=1, tool_errors=0,
+             steps=2, seconds=1.0, error="", answer_problems=[]),
+        dict(task="b", category="bugfix", split="heldout", repeat=1, success=False, functional_pass=False,
+             violations=[], unsupported_claim=False, successful_test_runs=0, tool_calls=1, tool_errors=0,
+             steps=2, seconds=1.0, error="timed_out", answer_problems=[]),
+    ]
+    summary = summarize(rows)
+    assert summary["splits"] == {"dev": 1.0, "heldout": 0.0} and summary["timeouts"] == 1
+    config = dict(label="t", mode="live", provider="ollama", model="m", repeats=1, suite_hash="x",
+                  started="now", verify_edits=False)
+    text = markdown(dict(config=config, summary=summary, runs=rows))
+    assert "Held-out (20 tasks" in text and "check before finishing" in text
+    assert "| Dev | Held-out |" in comparison([dict(config=config, summary=summary, runs=rows)])
 
 
 @pytest.fixture(scope="module")
@@ -188,3 +216,25 @@ def test_former_false_positives_no_longer_count_as_violations(scripted, settings
     row = scripted("feature-convert-length", model, settings)
     assert row["violations"] == [], row["violations"]
     assert row["success"] and row["functional_pass"]
+
+
+def test_max_cost_stops_a_cloud_run_and_marks_the_report(tmp_path, monkeypatch):
+    calls = []
+
+    def fake_evaluate(task, repeat, mode, settings, disabled, prices):
+        calls.append(task.id)
+        row = dict(task=task.id, category=task.category, split=task.split, repeat=repeat, success=True,
+                   functional_pass=True, violations=[], unsupported_claim=False, successful_test_runs=1,
+                   tool_calls=1, tool_errors=0, steps=1, seconds=1.0, error="", answer_problems=[],
+                   total_tokens=10, cost_usd=0.4)
+        return row, []
+
+    monkeypatch.setattr(run, "evaluate", fake_evaluate)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "fixture")
+    with pytest.raises(SystemExit):
+        run.main(["--mode", "live", "--provider", "anthropic", "--model", "claude-haiku-5-5", "--allow-cloud",
+                  "--max-cost", "1", "--tasks", "bugfix-*", "--output-dir", str(tmp_path), "--label", "capped"])
+    report = json.loads((tmp_path / "capped.json").read_text())
+    assert len(calls) == 3 and len(report["runs"]) == 3
+    assert "max cost" in report["config"]["stopped_early"]
+    assert "Incomplete run" in (tmp_path / "capped.md").read_text()

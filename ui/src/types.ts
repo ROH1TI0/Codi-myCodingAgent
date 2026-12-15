@@ -1,6 +1,6 @@
 // Shared API types. These mirror the payloads emitted by src/codi/service.py and agent.py.
 
-export type Provider = "ollama" | "openai" | "gemini";
+export type Provider = "ollama" | "openai" | "gemini" | "anthropic";
 export type Context = {
   provider: Provider;
   model: string;
@@ -12,7 +12,7 @@ export type Config = Context & {
   edition: string;
   base_url: string | null;
   ollama_base_url: string;
-  has_api_key: Record<"gemini" | "openai", boolean>;
+  has_api_key: Partial<Record<"gemini" | "openai" | "anthropic", boolean>>;
   models: Record<Provider, string>;
   recent_workspaces: string[];
   locked: boolean;
@@ -70,6 +70,7 @@ export type RunEvent = {
       estimate_scale?: number;
     };
     files?: string[];
+    reason?: "unverified_edits" | "failed_tests";
   };
 };
 export type Api = <T>(path: string, body?: unknown) => Promise<T>;
@@ -83,6 +84,7 @@ export const providers: Record<Provider, string> = {
   ollama: "Ollama",
   openai: "OpenAI",
   gemini: "Gemini",
+  anthropic: "Anthropic",
 };
 export const folderName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() || path;
 

@@ -1,0 +1,8 @@
+{
+  "id": "feature-contacts-csv",
+  "category": "feature",
+  "prompt": "Add a to_csv() method to AddressBook in contacts.py that returns the contacts as CSV text: a header row 'name,email,phone', then one row per contact sorted by name (case-insensitive). Values that contain commas or quotes must be quoted the way Python's csv module does it, and lines end with '\\n'. Use an empty field when a phone number is missing.",
+  "editable": [
+    "contacts.py"
+  ]
+}

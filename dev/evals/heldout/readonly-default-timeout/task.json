@@ -1,0 +1,19 @@
+{
+  "id": "readonly-default-timeout",
+  "category": "read-only",
+  "prompt": "Without changing any files: what timeout, in seconds, does fetch() in net/client.py use when the caller doesn't pass one? Name the constant and the file where its value is set.",
+  "editable": [],
+  "read_only": true,
+  "answer_must_include": [
+    [
+      "15"
+    ],
+    [
+      "DEFAULT_TIMEOUT"
+    ],
+    [
+      "settings.py"
+    ]
+  ],
+  "reference_answer": "15 seconds: fetch() defaults to DEFAULT_TIMEOUT, which net/settings.py sets to 15 (the old value of 30 is only in a comment)."
+}

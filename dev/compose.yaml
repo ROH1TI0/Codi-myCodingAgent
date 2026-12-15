@@ -17,6 +17,7 @@ services:
       CODI_WORKSPACE: /tmp
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     extra_hosts: ["host.docker.internal:host-gateway"]
     volumes:
       - ./results:/results

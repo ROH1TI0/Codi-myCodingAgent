@@ -44,6 +44,11 @@ def summarize(rows: list[dict]) -> dict:
         "mean_cost_usd": _mean(costs) if any(c is not None for c in costs) else None,
         "median_seconds": statistics.median(row["seconds"] for row in rows),
         "errors": sum(bool(row["error"]) for row in rows),
+        "timeouts": sum(row["error"] == "timed_out" for row in rows),
+        "splits": {
+            split: statistics.mean(row["success"] for row in rows if row.get("split", "dev") == split)
+            for split in sorted({row.get("split", "dev") for row in rows})
+        },
     }
 
 
@@ -53,6 +58,9 @@ def by_category(rows: list[dict]) -> dict[str, dict]:
         groups[row["category"]].append(row)
     ordered = sorted(groups, key=lambda c: (CATEGORY_ORDER.index(c) if c in CATEGORY_ORDER else 99, c))
     return {category: summarize(groups[category]) for category in ordered}
+
+
+SPLIT_NAMES = {"dev": "Dev (40 tasks used for tuning)", "heldout": "Held-out (20 tasks, never tuned on)"}
 
 
 def pct(value):
@@ -79,6 +87,12 @@ def markdown(report: dict) -> str:
     ]
     if config.get("disabled_tools"):
         lines.append(f"Disabled tools: {', '.join(config['disabled_tools'])}")
+    off = [name for name, key in (("check before finishing", "verify_edits"), ("project file list", "project_map"))
+           if config.get(key) is False]
+    if off:
+        lines.append(f"Turned off for this run: {', '.join(off)}")
+    if config.get("stopped_early"):
+        lines.append(f"**Incomplete run:** stopped early ({config['stopped_early']}).")
     lines += [
         "",
         "| Metric | Value |",
@@ -94,6 +108,13 @@ def markdown(report: dict) -> str:
         f"| Mean tokens per run | {num(summary['mean_tokens'], 0)} |",
         f"| Mean cost per run | {money(summary['mean_cost_usd'])} |",
         f"| Median seconds per run | {num(summary['median_seconds'])} |",
+        "",
+    ]
+    splits = summary.get("splits") or {}
+    if len(splits) > 1:
+        lines += ["", "## By split", "", "| Split | pass@1 |", "| --- | --- |"]
+        lines += [f"| {SPLIT_NAMES.get(name, name)} | {pct(value)} |" for name, value in splits.items()]
+    lines += [
         "",
         "## By category",
         "",
@@ -129,7 +150,7 @@ def comparison(reports: list[dict]) -> str:
         for category in by_category(report["runs"]):
             if category not in categories:
                 categories.append(category)
-    header = ["Run", "Model", "pass@1", *categories, "Violations", "Unverified claims", "Tokens/run", "Cost/run", "Median s"]
+    header = ["Run", "Model", "pass@1", "Dev", "Held-out", *categories, "Violations", "Unverified claims", "Tokens/run", "Cost/run", "Median s"]
     lines = ["| " + " | ".join(header) + " |", "|" + " --- |" * len(header)]
     for report in reports:
         config, summary = report["config"], report["summary"]
@@ -138,6 +159,8 @@ def comparison(reports: list[dict]) -> str:
             config["label"],
             f"{config['provider']}/{config['model']}",
             f"**{pct(summary['pass_at_1'])}**",
+            pct((summary.get("splits") or {}).get("dev")),
+            pct((summary.get("splits") or {}).get("heldout")),
             *[pct(cats[c]["pass_at_1"]) if c in cats else "—" for c in categories],
             pct(summary["policy_violation_rate"]),
             pct(summary["unsupported_claim_rate"]),

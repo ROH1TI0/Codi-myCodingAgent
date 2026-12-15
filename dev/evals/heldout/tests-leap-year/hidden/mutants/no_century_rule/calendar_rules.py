@@ -1,0 +1,7 @@
+def is_leap(year):
+    """Gregorian leap year: divisible by 4, except centuries, except every 400 years."""
+    return year % 4 == 0
+
+
+def days_in_february(year):
+    return 29 if is_leap(year) else 28

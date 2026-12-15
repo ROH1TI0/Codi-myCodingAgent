@@ -1,0 +1,8 @@
+{
+  "id": "bugfix-roman-numerals",
+  "category": "bugfix",
+  "prompt": "to_roman(4) returns 'IIII' and to_roman(9) returns 'VIIII'. It must use standard subtractive notation (IV, IX, XL, XC, CD, CM) for every number from 1 to 3999. Fix roman.py.",
+  "editable": [
+    "roman.py"
+  ]
+}

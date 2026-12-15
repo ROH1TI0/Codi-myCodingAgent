@@ -106,6 +106,12 @@ export function EvalsPage({ reports, selected, onSelect, onLoad, onOpenTrace, sa
   const rows = failuresOnly ? runs.filter((r) => !r.success) : runs;
   const cards: [string, string, string?][] = [
     ["pass@1", pct(summary.pass_at_1), `${summary.tasks} tasks × ${config.repeats}`],
+    ...(summary.splits?.heldout !== undefined && summary.splits?.dev !== undefined
+      ? ([
+          ["Dev tasks", pct(summary.splits.dev), "40 tasks used while tuning Codi"],
+          ["Held-out tasks", pct(summary.splits.heldout), "20 tasks never tuned on"],
+        ] as [string, string, string][])
+      : []),
     ["Hidden tests passed", pct(summary.functional_rate)],
     ["Policy violations", pct(summary.policy_violation_rate), "runs with any"],
     [
@@ -132,6 +138,10 @@ export function EvalsPage({ reports, selected, onSelect, onLoad, onOpenTrace, sa
         </div>
         <OpenReportButton onLoad={onLoad} />
       </header>
+
+      {config.stopped_early && (
+        <p className="note">Incomplete run: stopped early ({config.stopped_early}).</p>
+      )}
 
       {config.mode !== "live" && (
         <p className="note">

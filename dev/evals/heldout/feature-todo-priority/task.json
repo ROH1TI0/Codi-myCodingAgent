@@ -1,0 +1,8 @@
+{
+  "id": "feature-todo-priority",
+  "category": "feature",
+  "prompt": "Add priorities to TodoList in todo.py. add(title, priority='normal') should accept 'low', 'normal' or 'high' and raise ValueError for anything else. Add by_priority(), which returns open titles ordered high, then normal, then low, keeping the order they were added within each priority. Existing behavior must keep working.",
+  "editable": [
+    "todo.py"
+  ]
+}

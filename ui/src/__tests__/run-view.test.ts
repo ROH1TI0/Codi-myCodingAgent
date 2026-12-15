@@ -27,6 +27,9 @@ describe("summarizeArgs", () => {
     );
     expect(summarizeArgs("search", { query: "TODO" })).toBe('"TODO" in .');
     expect(summarizeArgs("run_tests", { target: "tests" })).toBe("pytest · tests");
+    expect(summarizeArgs("run_tests", { test_code: "def test_x(): pass" })).toBe(
+      "pytest · scratch check",
+    );
     expect(summarizeArgs("read_file", { protected: true })).toBe("protected operation");
   });
 });

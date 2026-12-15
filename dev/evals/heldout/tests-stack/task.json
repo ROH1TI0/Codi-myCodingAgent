@@ -1,0 +1,8 @@
+{
+  "id": "tests-stack",
+  "category": "write-tests",
+  "prompt": "Write pytest tests for Stack in tests/test_stack.py: push and pop order, peek, len, and errors when popping or peeking an empty stack. Do not change stack.py.",
+  "editable": [
+    "tests/*.py"
+  ]
+}

@@ -32,7 +32,11 @@ def bounded_context(system, messages, limit, output_reserve, scale=1.0):
         )
     groups = []
     for message in messages:
+        if message is first:
+            continue
         if isinstance(message, HumanMessage):
+            # Follow-up instructions (e.g. "verify before finishing") stay as their own group.
+            groups.append([message])
             continue
         if isinstance(message, AIMessage):
             groups.append([message])

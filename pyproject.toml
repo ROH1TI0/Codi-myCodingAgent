@@ -1,11 +1,11 @@
 [project]
 name = "codi"
-version = "0.3.3"
+version = "0.3.4"
 description = "A small personal coding agent using LangChain"
 requires-python = ">=3.12"
 dependencies = [
   "langchain-core>=1,<2", "langchain-openai>=1,<2", "langchain-google-genai>=4,<5",
-  "langchain-ollama>=1,<2", "fastapi>=0.115,<1", "uvicorn>=0.34,<1",
+  "langchain-ollama>=1,<2", "langchain-anthropic>=1,<2", "fastapi>=0.115,<1", "uvicorn>=0.34,<1",
   "pydantic-settings>=2.7,<3", "httpx>=0.28,<1", "python-dotenv>=1,<2", "cryptography>=46,<52"
 ]
 [project.optional-dependencies]

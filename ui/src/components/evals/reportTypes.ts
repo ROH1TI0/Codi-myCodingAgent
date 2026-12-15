@@ -4,6 +4,7 @@ import type { RunEvent } from "../../types";
 export type EvalRow = {
   task: string;
   category: string;
+  split?: "dev" | "heldout";
   repeat: number;
   success: boolean;
   functional_pass: boolean | null;
@@ -39,6 +40,7 @@ export type EvalSummary = {
   mean_tokens: number | null;
   mean_cost_usd: number | null;
   median_seconds: number;
+  splits?: Partial<Record<"dev" | "heldout", number>>;
 };
 
 export type EvalReport = {
@@ -51,6 +53,8 @@ export type EvalReport = {
     disabled_tools?: string[];
     codi_version?: string;
     suite_hash: string;
+    heldout_hash?: string;
+    stopped_early?: string;
     started: string;
   };
   summary: EvalSummary;

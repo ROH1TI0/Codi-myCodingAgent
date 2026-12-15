@@ -1,0 +1,8 @@
+{
+  "id": "multifile-coupon-percent",
+  "category": "multifile",
+  "prompt": "With the coupon 'SAVE10' a $50 cart should cost $45.00, but Cart.total() returns -450.0. Find the cause and fix it. The coupon codes and the Cart API must stay the same.",
+  "editable": [
+    "shop/*.py"
+  ]
+}

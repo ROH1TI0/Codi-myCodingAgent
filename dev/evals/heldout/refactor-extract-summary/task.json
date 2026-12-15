@@ -1,0 +1,8 @@
+{
+  "id": "refactor-extract-summary",
+  "category": "refactor",
+  "prompt": "report() in sales.py computes totals inline. Extract that math into a new function summarize(rows) that returns a dict with keys 'count', 'total' and 'average' (average is 0.0 when there are no rows), and make report() call summarize(). report()'s output must stay exactly the same.",
+  "editable": [
+    "sales.py"
+  ]
+}

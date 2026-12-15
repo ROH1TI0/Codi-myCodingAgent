@@ -97,7 +97,7 @@ export function ConnectionDialog({
     setError("");
     setInstalled([]);
     setLocalMessage("");
-    setLoadingModels(next === "ollama" || config.has_api_key[next]);
+    setLoadingModels(next === "ollama" || !!config.has_api_key[next]);
   }
   async function browse(path: string) {
     setBrowsing(true);
@@ -210,6 +210,7 @@ export function ConnectionDialog({
               <option value="ollama">Ollama · local</option>
               <option value="openai">OpenAI</option>
               <option value="gemini">Gemini</option>
+              <option value="anthropic">Anthropic (Claude)</option>
             </select>
             <div className="field-heading">
               <label htmlFor="model">Model</label>
@@ -312,6 +313,8 @@ export function ConnectionDialog({
                     placeholder="https://api.openai.com/v1"
                   />
                 </>
+              ) : provider === "anthropic" ? (
+                <p className="help">Uses the Anthropic API (Claude models).</p>
               ) : (
                 <p className="help">Uses the Google Gemini API.</p>
               )}

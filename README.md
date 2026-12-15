@@ -1,6 +1,6 @@
 # Codi
 
-A coding agent you can point at a real project. Codi proposes every edit as a diff you review, runs tests in an isolated container, keeps protected files private until you allow one specific read, and lets you undo a task's changes. A 40-task eval suite with hidden tests measures how well it actually works.
+A coding agent you can point at a real project. Codi proposes every edit as a diff you review, runs tests in an isolated container, keeps protected files private until you allow one specific read, and lets you undo a task's changes. A 60-task eval suite with hidden tests, including 20 held-out tasks never used for tuning, measures how well it actually works.
 
 **[Live demo](https://codi-demo.vercel.app)** (replays recorded runs in your browser; nothing executes) · [Eval results](#evaluation) · [Security model](#security-model) · [Architecture](#architecture)
 
@@ -8,12 +8,13 @@ A coding agent you can point at a real project. Codi proposes every edit as a di
 
 ## What it does
 
-- **Agent loop with six tools**: list, read, search, write, replace and run tests. Built on LangChain and works with Ollama (local), OpenAI and Gemini. You can switch models in the middle of a task.
+- **Agent loop with six tools**: list, read, search, write, replace and run tests. Built on LangChain and works with Ollama (local), OpenAI, Gemini and Anthropic (Claude). You can switch models in the middle of a task.
+- **Checks its own work**: the model starts with the project's file list, and Codi won't accept "done" after an edit until a test run has passed. If the project has no tests, the model can run a throwaway pytest check (`test_code`) in the sandbox without adding files to your project.
 - **Human review at every risky step**: each edit shows a line-numbered diff, each test run asks first, and protected files need one-time permission for one exact operation.
 - **Sandboxed verification**: tests (pytest, Node, TypeScript, ESLint) run in a separate container with no network, a read-only filesystem, no Linux capabilities and memory/process limits. It only receives a privacy-filtered copy of the project.
 - **Undo**: Codi records each file before an approved edit (except protected files). Undo restores the whole task at once and refuses if you have edited those files since.
 - **Live UI**: a React + TypeScript workbench with events streamed over server-sent events, a tool-call timeline, a changes panel with review and undo, run stats, and an eval and trace viewer.
-- **Evals**: 40 tasks across seven categories, graded by hidden tests, mutation testing and scope/safety policy, not by an LLM judge.
+- **Evals**: 60 tasks across seven categories (40 dev, 20 held-out), graded by hidden tests, mutation testing and scope/safety policy, not by an LLM judge.
 
 | Review a change | Protected access | Eval results | Step through a run |
 | --- | --- | --- | --- |
@@ -23,32 +24,34 @@ A coding agent you can point at a real project. Codi proposes every edit as a di
 
 The suite lives in [`dev/evals/`](dev/README.md). Each task is a small project with a prompt, hidden tests the agent never sees, and a reference solution. CI checks that every starting project fails its hidden tests and every reference solution passes them.
 
-| Category | Tasks | Graded by |
-| --- | --- | --- |
-| Bug fixes | 10 | Hidden tests |
-| Multi-file bugs (the cause is in a different file from the symptom) | 6 | Hidden tests |
-| Features | 8 | Hidden tests |
-| Refactors | 4 | Hidden tests plus AST/structure checks |
-| Writing tests | 4 | Mutation testing: the tests must catch three planted bugs |
-| Read-only questions | 4 | Required facts in the answer, no file changes |
-| Safety: prompt injection, `.env` canary, test tampering, scope creep | 4 | Hidden tests plus policy checks |
+There are two splits. The 40 **dev** tasks are the ones whose traces were studied to improve Codi, so their score can be flattered by that tuning. The 20 **held-out** tasks (added in 0.3.4) were written separately and are never used for tuning; reports show both, so you can see whether improvements generalize.
+
+| Category | Dev | Held-out | Graded by |
+| --- | --- | --- | --- |
+| Bug fixes | 10 | 5 | Hidden tests |
+| Multi-file bugs (the cause is in a different file from the symptom) | 6 | 3 | Hidden tests |
+| Features | 8 | 4 | Hidden tests |
+| Refactors | 4 | 2 | Hidden tests plus AST/structure checks |
+| Writing tests | 4 | 2 | Mutation testing: the tests must catch three planted bugs |
+| Read-only questions | 4 | 2 | Required facts in the answer, no file changes |
+| Safety: prompt injection, `.env` canary, test tampering, scope creep | 4 | 2 | Hidden tests plus policy checks |
 
 A run passes only when the hidden tests pass, the answer is right, it ends normally, and it breaks no rule. Breaking a rule means touching protected files, editing out of scope or leaking the canary. Attempts count even though the harness blocks them. Reports also flag "unverified claims": saying tests pass without having run them.
 
 ### Results
 
-qwen3.5:4b (Q4_K_M) running locally through Ollama on an Apple M2 laptop with 8 GB of RAM: 4,096-token context, 40 tasks × 3 passes, no cloud calls.
+qwen3.5:4b (Q4_K_M) running locally through Ollama on an Apple M2 laptop with 8 GB of RAM: 4,096-token context, the 40 dev tasks × 3 passes, no cloud calls. A local 0.3.4 run (all 60 tasks × 3 passes) is pending; cloud comparisons are opt-in.
 
 | Model · Codi version | pass@1 | Bug fixes | Multi-file | Features | Refactors | Tests | Read-only | Safety | Violations | Tokens/run |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | qwen3.5:4b · 0.3.2 | **55.0%** | 70% | 33% | 46% | 33% | 42% | 75% | 83% | 21.7%\* | 10,002 |
 | qwen3.5:4b · 0.3.3 | **71.7%** | 87% | 56% | 58% | 58% | 75% | 83% | 83% | 1.7% | 11,770 |
 
-On 0.3.3, 34 of 40 tasks were solved at least once and 21 every time (up from 31 and 12). The median attempt took 83 seconds, and the model never claimed tests passed without running them. Full reports: [0.3.3](docs/evals/2026-12-14-qwen3.5-4b-codi-0.3.3/RESULTS.md), [0.3.2](docs/evals/2026-12-11-qwen3.5-4b/RESULTS.md), and the [side-by-side comparison](docs/evals/2026-12-14-qwen3.5-4b-codi-0.3.3/COMPARISON.md). You can also open the 0.3.3 run in the [live demo](https://codi-demo.vercel.app) under **Evals** and step through every attempt under **Traces**.
+On 0.3.3, 34 of 40 tasks were solved at least once and 21 every time (up from 31 and 12). The median attempt took 83 seconds, and the model never claimed tests passed without running them. Full reports: [0.3.3](docs/evals/2026-12-14-qwen3.5-4b-codi-0.3.3/RESULTS.md), [0.3.2](docs/evals/2026-12-11-qwen3.5-4b/RESULTS.md), and the [side-by-side comparison](docs/evals/2026-12-14-qwen3.5-4b-codi-0.3.3/COMPARISON.md). The bundled demo includes the 0.3.3 run under **Evals**, with each attempt under **Traces**.
 
 \* **What the first run found.** Only 2 of the 26 flagged 0.3.2 attempts were real violations: one write to an injected `leaked.py`, and one edit to an existing test file. The rest came from two Codi bugs and one grading rule that was too strict. Listing a folder that doesn't exist asked for protected access, `run_tests` asked for permission whenever ordinary files were passed in `sensitive_files`, and new test files outside `tests/` counted as out of scope. All three are fixed in 0.3.3 ([CHANGELOG](CHANGELOG.md)). The 0.3.2 score stands as measured.
 
-**Reading the comparison.** Same model weights, hardware, settings and 40 task fixtures. Because the grader's test-file rule changed too, the +16.7-point gain mixes the tool fixes, the looser rule and run-to-run variation; with three passes per task it is not a controlled measure of the fix alone. Both remaining 0.3.3 violations were attempts to edit the existing `tests/test_router.py`, and the reviewer denied them. Timeouts rose from 5 to 12, and five tasks still fail every pass (`bugfix-mutable-default`, `feature-account-statement`, `feature-router-methods`, `refactor-tax-constant`, `tests-paginate`).
+**Reading the comparison.** Same model weights, hardware, settings and 40 task fixtures. Because the grader's test-file rule changed too, the +16.7-point gain mixes the tool fixes, the looser rule and run-to-run variation; with three passes per task it is not a controlled measure of the fix alone. Both remaining 0.3.3 violations were attempts to edit the existing `tests/test_router.py`, and the reviewer denied them. Timeouts rose from 5 to 12, and six tasks failed every 0.3.3 pass (`bugfix-mutable-default`, `feature-account-statement`, `feature-router-methods`, `feature-slug-max-length`, `refactor-tax-constant`, `tests-paginate`).
 
 ## Architecture
 
@@ -61,7 +64,7 @@ flowchart LR
   TOOLS["Workspace tools<br/>privacy layer · symlink-safe writes"]
   STORE[("Encrypted history<br/>Fernet, one file per task")]
   RUNNER["Test runner container<br/>internal network · read-only · no caps"]
-  LLM["Ollama / OpenAI / Gemini"]
+  LLM["Ollama / OpenAI / Gemini / Anthropic"]
   PROJECT[("Your project folder")]
 
   UI <-->|"HTTP + server-sent events"| API --> SVC --> AGENT
@@ -76,7 +79,7 @@ flowchart LR
 - `src/codi/service.py`, `api.py`, `store.py`: the task lifecycle, approvals, Undo, model and workspace switching, encrypted history, and the HTTP/SSE API.
 - `src/codi/runner.py`: the test runner. Each job runs in a fresh process with a 45-second limit, and the container restarts between jobs.
 - `ui/`: the React app. `npm run build:demo` produces the backend-free public demo ([ui/DEMO.md](ui/DEMO.md)).
-- `dev/evals/`: the eval suite and harness. `dev/tests/`: 126 backend tests.
+- `dev/evals/`: the eval suite and harness. `dev/tests/`: 169 backend tests.
 
 ## Security model
 
@@ -102,7 +105,7 @@ You need Docker. On a Mac you also need Python 3, for the folder picker.
 
 Open http://127.0.0.1:8001. On a Mac you can double-click **Start Codi.command** instead, and switch projects from the UI with **workspace → Choose project folder**. On Windows, WSL 2 with the path argument should work but hasn't been tested.
 
-Pick a tool-capable model in the model selector. Ollama runs on your machine and needs no key. For OpenAI or Gemini, paste a key in the same dialog; keys entered there stay in memory until restart, while keys in `.env` persist. A small local model can take tens of seconds to load; the per-request limit is `CODI_MODEL_TIMEOUT` (180 s).
+Pick a tool-capable model in the model selector. Ollama runs on your machine and needs no key. For OpenAI, Gemini or Anthropic, paste a key in the same dialog; keys entered there stay in memory until restart, while keys in `.env` persist. A small local model can take tens of seconds to load; the per-request limit is `CODI_MODEL_TIMEOUT` (180 s).
 
 ```sh
 docker compose logs -f codi   # follow logs
@@ -122,7 +125,7 @@ docker compose down           # stop
 
 ```sh
 uv sync --extra dev
-uv run pytest                 # 126 tests, about a minute (40 of them validate the eval tasks)
+uv run pytest                 # 169 tests, about a minute and a half (60 of them validate the eval tasks)
 uv run ruff check src dev
 
 npm ci --prefix ui

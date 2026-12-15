@@ -3,6 +3,7 @@ import {
   ArrowRightLeft,
   Eye,
   RotateCcw,
+  ShieldCheck,
   ChevronRight,
   FilePen,
   FileText,
@@ -49,7 +50,9 @@ export function summarizeArgs(name: string, args: Record<string, unknown> = {}):
     case "search":
       return `"${String(args.query ?? "")}" in ${String(args.directory ?? ".")}`;
     case "run_tests":
-      return `${String(args.framework ?? "pytest")} · ${path}`;
+      return args.test_code
+        ? `${String(args.framework ?? "pytest")} · scratch check`
+        : `${String(args.framework ?? "pytest")} · ${path}`;
     default:
       return path;
   }
@@ -146,6 +149,7 @@ export function Timeline({
       e.kind === "tool" ||
       e.kind === "model_switch" ||
       e.kind === "undo" ||
+      e.kind === "verify" ||
       (e.kind === "model" && typeof e.payload.content === "string" && e.payload.content.trim()),
   );
   // The final model message is shown in the result card; don't print it twice.
@@ -163,6 +167,16 @@ export function Timeline({
             <div key={event.seq} className="timeline-note">
               <RotateCcw size={13} aria-hidden="true" /> Undid changes to{" "}
               {(event.payload.files ?? []).join(", ")}
+            </div>
+          );
+        }
+        if (event.kind === "verify") {
+          return (
+            <div key={event.seq} className="timeline-note">
+              <ShieldCheck size={13} aria-hidden="true" />{" "}
+              {event.payload.reason === "failed_tests"
+                ? "Tests failed, so Codi asked the model to fix them before finishing"
+                : "Codi asked the model to verify its edit before finishing"}
             </div>
           );
         }

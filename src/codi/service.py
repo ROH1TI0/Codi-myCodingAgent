@@ -17,7 +17,8 @@ from .store import Store
 from .tools import Workspace
 
 CHOICES = ("provider", "model", "workspace", "base_url", "ollama_base_url")
-DEFAULT_MODELS = {"ollama": "", "openai": "", "gemini": ""}
+DEFAULT_MODELS = {"ollama": "", "openai": "", "gemini": "", "anthropic": ""}
+LABELS = {"gemini": "Gemini", "openai": "OpenAI", "anthropic": "Anthropic"}
 
 
 class ConfigurationError(ValueError):
@@ -110,6 +111,10 @@ class Service:
                     "openai": bool(
                         self.settings.openai_api_key and self.settings.openai_api_key.get_secret_value()
                     ),
+                    "anthropic": bool(
+                        self.settings.anthropic_api_key
+                        and self.settings.anthropic_api_key.get_secret_value()
+                    ),
                 },
                 "recent_workspaces": list(self.recent_workspaces),
                 "locked": self.locked() or self.switching_project,
@@ -149,9 +154,7 @@ class Service:
                 and connection_changed
                 and not (key and key.get_secret_value().strip())
             ):
-                raise ConfigurationError(
-                    f"Enter your {'Gemini' if choice.provider == 'gemini' else 'OpenAI'} API key"
-                )
+                raise ConfigurationError(f"Enter your {LABELS[choice.provider]} API key")
             models = {**self.models, choice.provider: choice.model}
             recent = list(dict.fromkeys([str(workspace.root), *self.recent_workspaces]))[:8]
             # Persist only nonsecret choices. Cloud keys entered in the UI stay in server memory.
@@ -270,7 +273,7 @@ class Service:
             return self.local_models(connection.ollama_base_url)
         with self.lock:
             key = connection.api_key or getattr(self.settings, connection.provider + "_api_key")
-        label = "Gemini" if connection.provider == "gemini" else "OpenAI"
+        label = LABELS[connection.provider]
         if not key or not key.get_secret_value().strip():
             return {
                 "models": [],
@@ -291,6 +294,11 @@ class Service:
                             break
                         if model.name and "generateContent" in (model.supported_actions or []):
                             names.append(model.name.removeprefix("models/"))
+            elif connection.provider == "anthropic":
+                from anthropic import Anthropic
+
+                with Anthropic(api_key=key.get_secret_value(), timeout=10, max_retries=0) as client:
+                    names = [model.id for model in client.models.list(limit=100)]
             else:
                 from openai import OpenAI
 
