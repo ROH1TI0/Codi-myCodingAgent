@@ -2,6 +2,12 @@
 
 What changed in each version and how it was verified. Model-quality numbers come only from live eval runs; scripted runs check the harness.
 
+## Eval results — December 17, 2026
+
+- **0.3.4 on the same setup** (qwen3.5:4b, M2 8 GB, 60 tasks × 3): 64.2% pass@1 on the 40 dev tasks (down from 71.7% in 0.3.3) and 51.7% on the 20 held-out tasks; 60.0% overall. Verification happened far more often (50% of attempts included a passing test run, up from 20%), but each test run cost much more time than expected on an 8 GB laptop, so timeouts rose from 12 to 21 on the dev tasks. Reports and the 0.3.3 comparison are in `docs/evals/2026-12-17-qwen3.5-4b-codi-0.3.4/`.
+- **Grader fix:** `run_tests` results with a note appended after the JSON (added by 0.3.4's argument repair) weren't counted as test runs, so the original report showed 6% unverified claims. Re-graded from the same traces, the rate is 0%; pass/fail is unchanged.
+- Four 0.3.4 violations came from Codi's privacy rule asking permission to write test files containing made-up email addresses. They are counted as measured and noted in the report.
+
 ## 0.3.4 — December 15, 2026: checks its own work, held-out tasks, Claude support
 
 Every change below targets a failure pattern that showed up across many tasks in the 0.3.3 traces (776 tool calls over 120 attempts), not a single task:

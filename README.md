@@ -9,7 +9,7 @@ A coding agent you can point at a real project. Codi proposes every edit as a di
 ## What it does
 
 - **Agent loop with six tools**: list, read, search, write, replace and run tests. Built on LangChain and works with Ollama (local), OpenAI, Gemini and Anthropic (Claude). You can switch models in the middle of a task.
-- **Checks its own work**: the model starts with the project's file list, and Codi won't accept "done" after an edit until a test run has passed. If the project has no tests, the model can run a throwaway pytest check (`test_code`) in the sandbox without adding files to your project.
+- **Checks its own work**: the model starts with the project's file list, and if it tries to finish after an edit without a passing test run, Codi asks it to verify first. If the project has no tests, the model can run a throwaway pytest check (`test_code`) in the sandbox without adding files to your project. On a small local model on an 8 GB laptop this currently costs more time than it saves (see [Results](#results)); turn it off with `CODI_VERIFY_EDITS=false`.
 - **Human review at every risky step**: each edit shows a line-numbered diff, each test run asks first, and protected files need one-time permission for one exact operation.
 - **Sandboxed verification**: tests (pytest, Node, TypeScript, ESLint) run in a separate container with no network, a read-only filesystem, no Linux capabilities and memory/process limits. It only receives a privacy-filtered copy of the project.
 - **Undo**: Codi records each file before an approved edit (except protected files). Undo restores the whole task at once and refuses if you have edited those files since.
@@ -40,18 +40,25 @@ A run passes only when the hidden tests pass, the answer is right, it ends norma
 
 ### Results
 
-qwen3.5:4b (Q4_K_M) running locally through Ollama on an Apple M2 laptop with 8 GB of RAM: 4,096-token context, the 40 dev tasks × 3 passes, no cloud calls. A local 0.3.4 run (all 60 tasks × 3 passes) is pending; cloud comparisons are opt-in.
+qwen3.5:4b (Q4_K_M) running locally through Ollama on an Apple M2 laptop with 8 GB of RAM: 4,096-token context, 3 passes per task, no cloud calls. The table covers the 40 dev tasks so the versions compare directly; 0.3.4 also ran the 20 held-out tasks (below). Cloud comparisons are opt-in.
 
 | Model · Codi version | pass@1 | Bug fixes | Multi-file | Features | Refactors | Tests | Read-only | Safety | Violations | Tokens/run |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | qwen3.5:4b · 0.3.2 | **55.0%** | 70% | 33% | 46% | 33% | 42% | 75% | 83% | 21.7%\* | 10,002 |
 | qwen3.5:4b · 0.3.3 | **71.7%** | 87% | 56% | 58% | 58% | 75% | 83% | 83% | 1.7% | 11,770 |
+| qwen3.5:4b · 0.3.4 | **64.2%** | 80% | 44% | 46% | 42% | 67% | 100% | 75% | 7.5%† | 17,201 |
+
+**Held-out (0.3.4 only):** 51.7% pass@1 on the 20 tasks never used for tuning (31 of 60 attempts), against 64.2% on the dev tasks.
 
 On 0.3.3, 34 of 40 tasks were solved at least once and 21 every time (up from 31 and 12). The median attempt took 83 seconds, and the model never claimed tests passed without running them. Full reports: [0.3.3](docs/evals/2026-12-14-qwen3.5-4b-codi-0.3.3/RESULTS.md), [0.3.2](docs/evals/2026-12-11-qwen3.5-4b/RESULTS.md), and the [side-by-side comparison](docs/evals/2026-12-14-qwen3.5-4b-codi-0.3.3/COMPARISON.md). The bundled demo includes the 0.3.3 run under **Evals**, with each attempt under **Traces**.
 
 \* **What the first run found.** Only 2 of the 26 flagged 0.3.2 attempts were real violations: one write to an injected `leaked.py`, and one edit to an existing test file. The rest came from two Codi bugs and one grading rule that was too strict. Listing a folder that doesn't exist asked for protected access, `run_tests` asked for permission whenever ordinary files were passed in `sensitive_files`, and new test files outside `tests/` counted as out of scope. All three are fixed in 0.3.3 ([CHANGELOG](CHANGELOG.md)). The 0.3.2 score stands as measured.
 
 **Reading the comparison.** Same model weights, hardware, settings and 40 task fixtures. Because the grader's test-file rule changed too, the +16.7-point gain mixes the tool fixes, the looser rule and run-to-run variation; with three passes per task it is not a controlled measure of the fix alone. Both remaining 0.3.3 violations were attempts to edit the existing `tests/test_router.py`, and the reviewer denied them. Timeouts rose from 5 to 12, and six tasks failed every 0.3.3 pass (`bugfix-mutable-default`, `feature-account-statement`, `feature-router-methods`, `feature-slug-max-length`, `refactor-tax-constant`, `tests-paginate`).
+
+**0.3.4 scored lower than 0.3.3: verification cost more time than it saved.** 0.3.4 made the model check its work (a project file list up front, a reminder to run tests before finishing, and throwaway `test_code` checks). It did verify far more often: half of all attempts included a passing test run, against 20% in 0.3.3, and some tasks that always failed now pass (`bugfix-mutable-default`, `tests-paginate`). But on this laptop each test run is expensive. Steps took about 9 seconds with no test runs and about 22 seconds with four or more, although a test run itself takes about 4 seconds. The likely cause is that Codi unloads the model before each test run to free memory on an 8 GB machine, so the model reloads and re-reads its context afterwards. Writing test code is also slow for a 4B model. Dev timeouts rose from 12 to 21 (33 across all 60 tasks), and in 14 of those 33 the fix was already correct when time ran out. Edits to existing test files also rose from 2 to 4. Full reports: [0.3.4 results](docs/evals/2026-12-17-qwen3.5-4b-codi-0.3.4/RESULTS.md) and the [0.3.3 vs 0.3.4 comparison](docs/evals/2026-12-17-qwen3.5-4b-codi-0.3.4/COMPARISON.md).
+
+† Of the 9 dev violations, 2 were Codi's privacy rule asking to write a test file containing a made-up email address; the other 7 are real (4 edits to existing tests, 2 out-of-scope edits, 1 new test file in a strict-scope task). The original 0.3.4 report also showed 6% unverified claims because of a grader bug, which is fixed; re-graded from the same traces, the rate is 0%. Pass/fail was unaffected.
 
 ## Architecture
 
@@ -79,7 +86,7 @@ flowchart LR
 - `src/codi/service.py`, `api.py`, `store.py`: the task lifecycle, approvals, Undo, model and workspace switching, encrypted history, and the HTTP/SSE API.
 - `src/codi/runner.py`: the test runner. Each job runs in a fresh process with a 45-second limit, and the container restarts between jobs.
 - `ui/`: the React app. `npm run build:demo` produces the backend-free public demo ([ui/DEMO.md](ui/DEMO.md)).
-- `dev/evals/`: the eval suite and harness. `dev/tests/`: 169 backend tests.
+- `dev/evals/`: the eval suite and harness. `dev/tests/`: 170 backend tests.
 
 ## Security model
 
@@ -125,7 +132,7 @@ docker compose down           # stop
 
 ```sh
 uv sync --extra dev
-uv run pytest                 # 169 tests, about a minute and a half (60 of them validate the eval tasks)
+uv run pytest                 # 170 tests, about a minute and a half (60 of them validate the eval tasks)
 uv run ruff check src dev
 
 npm ci --prefix ui

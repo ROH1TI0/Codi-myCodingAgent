@@ -75,8 +75,10 @@ def successful_test_runs(events: list[dict]) -> int:
     count = 0
     for event in events:
         if event.get("kind") == "tool" and event.get("name") == "run_tests" and not event.get("error"):
+            # Codi 0.3.4 appends "\nNote: ..." after the JSON when it repaired the call's arguments.
+            output = event.get("output", "").split("\nNote: ", 1)[0]
             try:
-                if json.loads(event.get("output", "")).get("exit_code") == 0:
+                if json.loads(output).get("exit_code") == 0:
                     count += 1
             except (ValueError, AttributeError):
                 pass

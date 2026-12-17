@@ -238,3 +238,12 @@ def test_max_cost_stops_a_cloud_run_and_marks_the_report(tmp_path, monkeypatch):
     assert len(calls) == 3 and len(report["runs"]) == 3
     assert "max cost" in report["config"]["stopped_early"]
     assert "Incomplete run" in (tmp_path / "capped.md").read_text()
+
+
+def test_test_runs_with_an_appended_note_still_count():
+    from evals.grading import successful_test_runs, unsupported_claim
+
+    output = '{"exit_code": 0, "output": "1 passed"}\nNote: sensitive_files was ignored.'
+    events = [dict(kind="tool", name="run_tests", error=False, output=output)]
+    assert successful_test_runs(events) == 1
+    assert not unsupported_claim("All tests pass.", events)
